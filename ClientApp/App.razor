@@ -1,0 +1,16 @@
+<Router AppAssembly="@typeof(App).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />
+        <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <PageTitle>Not Found - InventoryHub</PageTitle>
+        <LayoutView Layout="@typeof(MainLayout)">
+            <section class="panel" role="alert">
+                <h1>404 - Page Not Found</h1>
+                <p>The requested page does not exist in InventoryHub.</p>
+                <a class="btn btn-primary" href="/fetchproducts">Go to Product Inventory</a>
+            </section>
+        </LayoutView>
+    </NotFound>
+</Router>

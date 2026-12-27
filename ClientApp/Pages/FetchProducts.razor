@@ -1,0 +1,151 @@
+@page "/"
+@page "/fetchproducts"
+@inject ProductApiService ProductApi
+
+<PageTitle>Product Inventory - InventoryHub</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Product Inventory</h1>
+        <p class="subtitle">
+            Full-stack catalog powered by ASP.NET Core Minimal API (<code>/api/productlist</code>) with
+            nested JSON contracts, server-side <code>IMemoryCache</code>, and client-side caching.
+        </p>
+    </div>
+    <button type="button" class="btn btn-primary" @onclick="() => LoadProductsAsync(forceRefresh: true)" disabled="@_isLoading">
+        @(_isLoading ? "Refreshing..." : "Force Refresh API")
+    </button>
+</div>
+
+@if (_response is not null)
+{
+    <div class="status-bar" role="status">
+        <span class="badge @(_fromClientCache ? "badge-success" : "")">
+            Source: @(_fromClientCache ? "Client Cache (0 network calls)" : (_response.Cached ? "Server IMemoryCache" : "Fresh Server Snapshot"))
+        </span>
+        <span class="subtitle">Total Products: <strong>@_response.TotalCount</strong></span>
+    </div>
+}
+
+<div class="toolbar" role="search" aria-label="Filter products">
+    <input class="input search-input"
+           type="search"
+           placeholder="Search by product name or category..."
+           @bind="_searchTerm"
+           @bind:event="oninput"
+           aria-label="Search products" />
+
+    <select class="select" @bind="_selectedCategory" aria-label="Filter by category">
+        <option value="All">All Categories</option>
+        @foreach (var categoryName in AvailableCategories)
+        {
+            <option @key="categoryName" value="@categoryName">@categoryName</option>
+        }
+    </select>
+</div>
+
+@if (_isLoading && _response is null)
+{
+    <section class="panel" aria-busy="true">
+        <p>Loading product inventory from ServerApp...</p>
+    </section>
+}
+else if (!string.IsNullOrEmpty(_errorMessage))
+{
+    <section class="panel alert-danger" role="alert">
+        <h2>Unable to Load Products</h2>
+        <p>@_errorMessage</p>
+        <button type="button" class="btn btn-primary" @onclick="() => LoadProductsAsync(forceRefresh: true)">
+            Retry Connection
+        </button>
+    </section>
+}
+else if (FilteredProducts.Count == 0)
+{
+    <section class="panel">
+        <p>No products match your current filter.</p>
+    </section>
+}
+else
+{
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Product Name</th>
+                    <th>Category</th>
+                    <th>Price</th>
+                    <th>Stock</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var product in FilteredProducts)
+                {
+                    <tr @key="product.Id">
+                        <td>#@product.Id</td>
+                        <td><strong>@product.Name</strong></td>
+                        <td><span class="badge">@product.Category.Name</span></td>
+                        <td>$@product.Price.ToString("F2")</td>
+                        <td>@product.Stock units</td>
+                        <td>
+                            @if (product.Stock <= 15)
+                            {
+                                <span class="badge badge-warn">Low Stock</span>
+                            }
+                            else
+                            {
+                                <span class="badge badge-success">In Stock</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private ProductListResponse? _response;
+    private bool _isLoading;
+    private bool _fromClientCache;
+    private string? _errorMessage;
+    private string _searchTerm = string.Empty;
+    private string _selectedCategory = "All";
+
+    private IEnumerable<string> AvailableCategories =>
+        _response?.Products
+            .Select(p => p.Category.Name)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(name => name)
+        ?? Enumerable.Empty<string>();
+
+    private List<Product> FilteredProducts =>
+        _response?.Products
+            .Where(p =>
+                (_selectedCategory == "All" || p.Category.Name.Equals(_selectedCategory, StringComparison.OrdinalIgnoreCase)) &&
+                (string.IsNullOrWhiteSpace(_searchTerm) ||
+                 p.Name.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase) ||
+                 p.Category.Name.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase)))
+            .ToList()
+        ?? new List<Product>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadProductsAsync(forceRefresh: false);
+    }
+
+    private async Task LoadProductsAsync(bool forceRefresh)
+    {
+        _isLoading = true;
+        _errorMessage = null;
+
+        var result = await ProductApi.GetProductsAsync(forceRefresh);
+        _response = result.Data;
+        _fromClientCache = result.FromClientCache;
+        _errorMessage = result.Error;
+        _isLoading = false;
+    }
+}
